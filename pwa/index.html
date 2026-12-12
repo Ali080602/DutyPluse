@@ -1294,10 +1294,8 @@ function jsonResponse(obj) {
             });
           }
           if (Array.isArray(remote.tasks)) {
-            const existingIds = new Set(state.tasks.map(t => t.id));
-            remote.tasks.forEach(t => { if (!existingIds.has(t.id)) state.tasks.push(t); });
-          }
-        }
+  state.tasks = remote.tasks;
+}
         // Build enriched attendance map with computed duration/late/OT before pushing
         const enrichedAttendance = {};
         Object.keys(state.attendance).forEach(k => {
