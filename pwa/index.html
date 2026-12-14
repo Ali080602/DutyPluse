@@ -3,13 +3,6 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#4f46e5" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
-  <link rel="apple-touch-icon" href="icon-192.png" />
   <title>DutyPulse — Attendance, Tasks & Google Sheets Sync</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -91,6 +84,10 @@
       background: inherit;
       animation: pulse-ring 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
     }
+    @media print {
+      body > *:not(#printReportRoot) { display: none !important; }
+      #printReportRoot { display: block !important; position: static !important; padding: 0 !important; background: #fff !important; }
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -127,12 +124,17 @@
         </button>
       </nav>
 
-      <!-- Sync Status Pill -->
-      <button id="syncStatusBtn" class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors shrink-0 bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100">
+      <!-- Right Header Controls -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="openQuoteBtn" class="p-2 rounded-full border border-slate-200 text-indigo-600 hover:bg-indigo-50 transition-colors" title="Daily Life & Psychology Quote" aria-label="Show daily quote">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+        </button>
+        <button id="syncStatusBtn" class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors shrink-0 bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100">
         <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-500"></span>
         <span id="syncLabel" class="hidden sm:inline">Local Demo</span>
         <span id="syncLabelMobile" class="sm:hidden">Local</span>
-      </button>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -200,12 +202,24 @@
                 <span>Slide or tap to switch</span>
                 <span id="notifyCountHint">0 Gmail alerts active</span>
               </div>
+
+              <!-- Take Break / Tiffin Control -->
+              <div class="mt-3 flex items-center gap-2">
+                <button id="toggleBreakBtn" type="button" class="flex-1 py-2.5 px-3.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold flex items-center justify-center gap-2 transition-all">
+                  <i data-lucide="coffee" class="w-4 h-4"></i>
+                  <span id="breakBtnLabel">Take Break / Tiffin</span>
+                </button>
+              </div>
+              <div id="activeBreakBanner" class="hidden mt-2 px-3 py-1.5 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-semibold flex items-center justify-between">
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-600 animate-pulse"></span> On Break / Tiffin</span>
+                <span id="liveBreakTimer" class="tabular-nums">00:00</span>
+              </div>
             </div>
           </div>
         </div>
 
         <!-- Today's Punch Summary Strip -->
-        <div class="bg-slate-50 border-t border-slate-200 px-5 sm:px-7 py-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div class="bg-slate-50 border-t border-slate-200 px-5 sm:px-7 py-4 grid grid-cols-2 sm:grid-cols-5 gap-4">
           <div>
             <div class="text-[11px] font-medium uppercase tracking-wider text-slate-400">First On Duty</div>
             <div id="todayFirstIn" class="text-lg font-bold text-slate-900 tabular-nums mt-0.5">--:--</div>
@@ -217,11 +231,16 @@
             <div id="todayExitNote" class="text-xs text-slate-500 mt-0.5">Updates on off duty</div>
           </div>
           <div>
-            <div class="text-[11px] font-medium uppercase tracking-wider text-slate-400">Today's Duration</div>
+            <div class="text-[11px] font-medium uppercase tracking-wider text-slate-400">Break / Tiffin</div>
+            <div id="todayBreakTime" class="text-lg font-bold text-amber-700 tabular-nums mt-0.5">0 min</div>
+            <div id="todayBreakCount" class="text-xs text-slate-500 mt-0.5">0 breaks logged</div>
+          </div>
+          <div>
+            <div class="text-[11px] font-medium uppercase tracking-wider text-slate-400">Net Duration</div>
             <div id="todayDuration" class="text-lg font-bold text-slate-900 tabular-nums mt-0.5">0 min</div>
             <div id="todayOvertimeNote" class="text-xs text-slate-500 mt-0.5">Standard shift</div>
           </div>
-          <div class="flex flex-col justify-between items-start sm:items-end">
+          <div class="col-span-2 sm:col-span-1 flex flex-col justify-between items-start sm:items-end">
             <div class="text-[11px] font-medium uppercase tracking-wider text-slate-400">Today's Tasks</div>
             <button id="quickAddTaskTodayBtn" class="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition-colors">
               <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
@@ -419,13 +438,17 @@
             </h4>
             <form id="addTaskForm" class="flex flex-col gap-2">
               <input id="taskTitleInput" type="text" required placeholder="Assign a task for this date..." class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-              <div class="flex gap-2">
-                <select id="taskPriorityInput" class="flex-1 px-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white">
-                  <option value="medium">Medium Priority</option>
-                  <option value="high">High Priority</option>
-                  <option value="low">Low Priority</option>
+              <div class="grid grid-cols-2 sm:flex gap-2">
+                <select id="taskPriorityInput" class="flex-1 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white">
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="low">Low</option>
                 </select>
-                <input id="taskTagInput" type="text" placeholder="Tag (e.g. Ops)" class="w-28 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200" />
+                <input id="taskTagInput" type="text" placeholder="Tag" class="sm:w-24 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200" />
+                <label class="flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] text-slate-600" title="Optional task alarm time (IST)">
+                  <i data-lucide="alarm-clock" class="w-3.5 h-3.5 text-rose-500 shrink-0"></i>
+                  <input id="taskAlarmInput" type="time" class="bg-transparent text-xs text-slate-800 focus:outline-none w-full" aria-label="Task alarm time" />
+                </label>
                 <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors">Add</button>
               </div>
             </form>
@@ -748,6 +771,157 @@
   <div id="toastContainer" class="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
 
   <!-- Share Preview / Result Modal -->
+  <!-- Welcome Life & Human Psychology Quote Modal -->
+  <div id="quoteModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200">
+      <div class="bg-gradient-to-br from-indigo-600 via-violet-600 to-purple-700 p-6 text-white relative">
+        <div class="flex items-center justify-between mb-4">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/15 text-indigo-50">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Mindful Reflection
+          </span>
+          <button id="closeQuoteXBtn" type="button" class="p-1 rounded-lg text-white/75 hover:text-white hover:bg-white/10" aria-label="Close quote">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <blockquote id="quoteText" class="text-base sm:text-lg font-medium leading-relaxed text-white">
+          "The good life is a process, not a state of being. It is a direction, not a destination."
+        </blockquote>
+        <div id="quoteAuthor" class="mt-4 text-xs sm:text-sm font-semibold text-indigo-100">— Carl Rogers</div>
+        <div id="quoteTheme" class="mt-1 text-[11px] text-indigo-200/90">Humanistic Psychology</div>
+      </div>
+      <div class="p-4 bg-white flex items-center justify-between gap-2">
+        <button id="nextQuoteBtn" type="button" class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+          <i data-lucide="shuffle" class="w-3.5 h-3.5"></i> Another Quote
+        </button>
+        <button id="dismissQuoteBtn" type="button" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+          Continue to DutyPulse
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Set / Edit Task Alarm Modal -->
+  <div id="setAlarmModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+            <i data-lucide="alarm-clock" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Set Task Alarm (IST)</h3>
+            <p id="setAlarmTaskLabel" class="text-[11px] text-slate-500 truncate max-w-[200px]"></p>
+          </div>
+        </div>
+        <button id="closeSetAlarmBtn" type="button" class="p-1 text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="setAlarmForm" class="space-y-3">
+        <input id="setAlarmTaskId" type="hidden" />
+        <div>
+          <label for="setAlarmTimeInput" class="block text-xs font-semibold text-slate-600 mb-1">Alarm Time (India Standard Time)</label>
+          <input id="setAlarmTimeInput" type="time" required class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500" />
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button id="clearAlarmBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50">Remove Alarm</button>
+          <div class="flex gap-2">
+            <button id="cancelSetAlarmBtn" type="button" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600">Cancel</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">Save Alarm</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Ringing Task Alarm Alert Modal -->
+  <div id="ringingAlarmModal" class="hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full overflow-hidden shadow-2xl border-2 border-rose-400">
+      <div class="bg-rose-600 text-white p-5 text-center space-y-2">
+        <div class="w-12 h-12 rounded-full bg-white/20 mx-auto flex items-center justify-center animate-bounce">
+          <i data-lucide="bell-ring" class="w-6 h-6"></i>
+        </div>
+        <div class="text-[11px] font-bold uppercase tracking-widest text-rose-100">Task Alarm Ringing</div>
+        <h3 id="ringingAlarmTitle" class="text-base font-bold leading-snug">Task Reminder</h3>
+        <div id="ringingAlarmTime" class="text-xs text-rose-100 font-medium"></div>
+      </div>
+      <div class="p-4 bg-white space-y-2">
+        <button id="alarmMarkDoneBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5">
+          <i data-lucide="check-circle-2" class="w-4 h-4"></i> Mark Task Complete
+        </button>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="alarmSnoozeBtn" type="button" class="py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-semibold">
+            Snooze +10 min
+          </button>
+          <button id="alarmDismissBtn" type="button" class="py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">
+            Dismiss
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Duty Switch Pending Tasks Modal (On Duty Motivation / Off Duty Review & Reschedule) -->
+  <div id="dutyTasksModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full max-h-[88vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200">
+      <div id="dutyModalHeader" class="p-5 border-b border-slate-100 flex items-start justify-between gap-3">
+        <div class="flex items-start gap-3">
+          <div id="dutyModalIconWrap" class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <i data-lucide="sun" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 id="dutyModalTitle" class="text-base font-bold text-slate-900">Ready to Start Your Shift</h3>
+            <p id="dutyModalAlert" class="text-xs text-slate-600 mt-0.5 leading-relaxed"></p>
+          </div>
+        </div>
+        <button id="closeDutyModalBtn" type="button" class="p-1 text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="dutyModalTaskList" class="p-4 overflow-y-auto flex-1 space-y-2.5 bg-slate-50/70">
+        <!-- Populated dynamically with pending tasks + Complete / Reschedule controls -->
+      </div>
+
+      <div class="p-4 border-t border-slate-200 bg-white flex flex-wrap items-center justify-end gap-2">
+        <button id="cancelDutySwitchBtn" type="button" class="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+          Cancel
+        </button>
+        <button id="confirmDutySwitchBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5">
+          <span>Confirm &amp; Switch</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PDF Export Preview & Multi-Device Fallback Modal -->
+  <div id="pdfExportModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200">
+      <div class="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Attendance PDF Report Ready</h3>
+          <p id="pdfModalSubtitle" class="text-xs text-slate-500">Preview &amp; save on PC, Mobile Chrome, or Android App</p>
+        </div>
+        <button id="closePdfModalBtn" type="button" class="p-1 text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="pdfPreviewBody" class="p-4 overflow-y-auto flex-1 bg-slate-50 text-xs"></div>
+      <div class="p-4 border-t border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
+        <span class="text-[11px] text-slate-500">On Android App, tap <strong>Print / Save PDF</strong> or <strong>Email PDF</strong>.</span>
+        <div class="flex flex-wrap gap-2">
+          <button id="pdfPrintBtn" type="button" class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i> Print / Save PDF
+          </button>
+          <button id="pdfRetryDownloadBtn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center gap-1.5">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i> Download .PDF
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden Print-Only Root -->
+  <div id="printReportRoot" class="hidden"></div>
+
   <div id="shareModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl space-y-4">
       <div class="flex items-start justify-between gap-3">
@@ -1147,15 +1321,32 @@ function jsonResponse(obj) {
     // =========================================================================
     // ATTENDANCE METRICS CALCULATION (Late, Overtime, Duration)
     // =========================================================================
+    function computeBreakMins(rec) {
+      if (!rec) return 0;
+      let total = 0;
+      if (Array.isArray(rec.breaks)) {
+        rec.breaks.forEach(b => { total += Number(b.mins) || 0; });
+      } else if (rec.breakMins) {
+        total += Number(rec.breakMins) || 0;
+      }
+      if (rec.activeBreakStart) {
+        const startMs = new Date(rec.activeBreakStart).getTime();
+        if (!isNaN(startMs) && Date.now() >= startMs) {
+          total += Math.floor((Date.now() - startMs) / 60000);
+        }
+      }
+      return total;
+    }
+
     function computeMetrics(rec) {
-      if (!rec) return { durationMins: 0, lateMins: 0, overtimeMins: 0, isWeekOff: false, statusLabel: 'No Log' };
+      if (!rec) return { durationMins: 0, grossDurationMins: 0, breakMins: 0, lateMins: 0, overtimeMins: 0, isWeekOff: false, statusLabel: 'No Log' };
       const d = parseDateKey(rec.date);
       const isWeekOff = state.settings.weekOffDays.includes(d.getDay());
       const startMins = timeStrToMins(state.settings.shiftStart) ?? 540;
       const endMins = timeStrToMins(state.settings.shiftEnd) ?? 1020;
       const scheduledMins = endMins > startMins ? (endMins - startMins) : (24 * 60 - startMins + endMins);
 
-      let durationMins = 0;
+      let grossDurationMins = 0;
       if (rec.firstIn) {
         const inTime = new Date(rec.firstIn).getTime();
         let outTime = null;
@@ -1165,9 +1356,11 @@ function jsonResponse(obj) {
           outTime = new Date(rec.lastOut).getTime();
         }
         if (outTime && outTime >= inTime) {
-          durationMins = Math.round((outTime - inTime) / 60000);
+          grossDurationMins = Math.round((outTime - inTime) / 60000);
         }
       }
+      const breakMins = computeBreakMins(rec);
+      const durationMins = Math.max(0, grossDurationMins - breakMins);
 
       let lateMins = 0;
       if (rec.firstIn && !isWeekOff) {
@@ -1201,7 +1394,7 @@ function jsonResponse(obj) {
         statusLabel = 'Overtime';
       }
 
-      return { durationMins, lateMins, overtimeMins, isWeekOff, statusLabel };
+      return { durationMins, grossDurationMins, breakMins, lateMins, overtimeMins, isWeekOff, statusLabel };
     }
 
     function getSortedRecords() {
@@ -1294,8 +1487,9 @@ function jsonResponse(obj) {
             });
           }
           if (Array.isArray(remote.tasks)) {
-  state.tasks = remote.tasks;
-}
+            state.tasks = remote.tasks;
+          }
+        }
         // Build enriched attendance map with computed duration/late/OT before pushing
         const enrichedAttendance = {};
         Object.keys(state.attendance).forEach(k => {
@@ -1332,6 +1526,282 @@ function jsonResponse(obj) {
       });
       if (state.notifLogs.length > 30) state.notifLogs.pop();
       saveState();
+    }
+
+    // =========================================================================
+    // LIFE & HUMAN PSYCHOLOGY QUOTES
+    // =========================================================================
+    const PSYCHOLOGY_QUOTES = [
+      { text: 'The good life is a process, not a state of being. It is a direction, not a destination.', author: 'Carl Rogers', theme: 'Humanistic Psychology' },
+      { text: 'Between stimulus and response there is a space. In that space is our power to choose our response. In our response lies our growth and our freedom.', author: 'Viktor E. Frankl', theme: 'Logotherapy & Choice' },
+      { text: 'Who looks outside, dreams; who looks inside, awakes.', author: 'Carl Jung', theme: 'Analytical Psychology' },
+      { text: 'The curious paradox is that when I accept myself just as I am, then I can change.', author: 'Carl Rogers', theme: 'Self-Acceptance & Growth' },
+      { text: 'The greatest discovery of my generation is that a human being can alter his life by altering his attitudes.', author: 'William James', theme: 'Cognitive Mindset' },
+      { text: 'What a man can be, he must be. This need we may call self-actualization.', author: 'Abraham Maslow', theme: 'Motivation & Potential' },
+      { text: 'When we are no longer able to change a situation, we are challenged to change ourselves.', author: 'Viktor E. Frankl', theme: 'Resilience & Meaning' },
+      { text: 'The privilege of a lifetime is to become who you truly are.', author: 'Carl Jung', theme: 'Individuation' },
+      { text: 'Man is disturbed not by things, but by the views he takes of them.', author: 'Epictetus', theme: 'Stoic Psychology' },
+      { text: 'We are what we repeatedly do. Excellence, then, is not an act, but a habit.', author: 'Will Durant', theme: 'Habit & Character' },
+      { text: 'Knowing yourself is the beginning of all wisdom.', author: 'Aristotle', theme: 'Self-Awareness' },
+      { text: 'He who has a why to live for can bear almost any how.', author: 'Friedrich Nietzsche', theme: 'Purpose & Drive' },
+      { text: 'Life is not about finding yourself. Life is about creating yourself.', author: 'George Bernard Shaw', theme: 'Personal Agency' }
+    ];
+    let currentQuoteIdx = 0;
+
+    async function showQuoteModal(idx, tryOnline = false) {
+      if (typeof idx === 'number') currentQuoteIdx = idx % PSYCHOLOGY_QUOTES.length;
+      const q = PSYCHOLOGY_QUOTES[currentQuoteIdx];
+      document.getElementById('quoteText').textContent = `"${q.text}"`;
+      document.getElementById('quoteAuthor').textContent = `— ${q.author}`;
+      document.getElementById('quoteTheme').textContent = q.theme;
+      document.getElementById('quoteModal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+
+      // Automatically fetch a fresh quote online on subsequent opens (falls back silently to curated psychology quotes)
+      if (tryOnline) {
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 3000);
+          const res = await fetch('https://dummyjson.com/quotes/random', { signal: ctrl.signal });
+          clearTimeout(timer);
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.quote && data.author) {
+              document.getElementById('quoteText').textContent = `"${data.quote}"`;
+              document.getElementById('quoteAuthor').textContent = `— ${data.author}`;
+              document.getElementById('quoteTheme').textContent = 'Daily Reflection (Live)';
+            }
+          }
+        } catch (e) {
+          // Offline or blocked: curated psychology quote is already displayed cleanly
+        }
+      }
+    }
+
+    // =========================================================================
+    // TASK ALARM ENGINE (Web Audio Chime + Vibration + Notification + Snooze)
+    // =========================================================================
+    let activeRingingTaskId = null;
+    let alarmAudioInterval = null;
+    let alarmAudioCtx = null;
+
+    function playAlarmChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!alarmAudioCtx) alarmAudioCtx = new AudioCtx();
+        if (alarmAudioCtx.state === 'suspended') alarmAudioCtx.resume();
+        const now = alarmAudioCtx.currentTime;
+        [523.25, 659.25, 783.99].forEach((freq, i) => {
+          const osc = alarmAudioCtx.createOscillator();
+          const gain = alarmAudioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + i * 0.14);
+          gain.gain.setValueAtTime(0.001, now + i * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.18, now + i * 0.14 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.25);
+          osc.connect(gain);
+          gain.connect(alarmAudioCtx.destination);
+          osc.start(now + i * 0.14);
+          osc.stop(now + i * 0.14 + 0.28);
+        });
+      } catch (e) {}
+    }
+
+    function stopRingingAlarm() {
+      if (alarmAudioInterval) {
+        clearInterval(alarmAudioInterval);
+        alarmAudioInterval = null;
+      }
+      activeRingingTaskId = null;
+      document.getElementById('ringingAlarmModal').classList.add('hidden');
+    }
+
+    function triggerTaskAlarm(task) {
+      if (activeRingingTaskId === task.id) return;
+      activeRingingTaskId = task.id;
+      document.getElementById('ringingAlarmTitle').textContent = task.title;
+      document.getElementById('ringingAlarmTime').textContent = `Scheduled for ${formatTime12(task.alarmTime)} IST • ${task.priority.toUpperCase()} Priority`;
+      document.getElementById('ringingAlarmModal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+
+      playAlarmChime();
+      if (alarmAudioInterval) clearInterval(alarmAudioInterval);
+      alarmAudioInterval = setInterval(playAlarmChime, 2600);
+
+      if (navigator.vibrate) {
+        try { navigator.vibrate([300, 150, 300, 150, 300]); } catch (e) {}
+      }
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification('DutyPulse Task Alarm', { body: `${task.title} (${formatTime12(task.alarmTime)} IST)` });
+        } catch (e) {}
+      }
+    }
+
+    function checkDueTaskAlarms() {
+      if (activeRingingTaskId) return;
+      const now = new Date();
+      const todayKey = toDateKey(now);
+      const nowHHMM = isoToHHMM(now.toISOString());
+      if (!nowHHMM) return;
+
+      const due = state.tasks.find(t =>
+        !t.completed &&
+        t.alarmTime &&
+        !t.alarmDismissed &&
+        t.date === todayKey &&
+        t.alarmTime <= nowHHMM
+      );
+      if (due) triggerTaskAlarm(due);
+    }
+
+    // =========================================================================
+    // BREAK / TIFFIN TIMER LOGIC
+    // =========================================================================
+    async function toggleBreakTimer() {
+      const todayKey = toDateKey(new Date());
+      let rec = state.attendance[todayKey];
+      if (!rec || rec.status !== 'ON_DUTY') {
+        showToast('Switch to On Duty first before starting a Break / Tiffin timer.', 'warning');
+        return;
+      }
+      if (!Array.isArray(rec.breaks)) rec.breaks = [];
+
+      if (!rec.activeBreakStart) {
+        // Start Break / Tiffin
+        rec.activeBreakStart = new Date().toISOString();
+        rec.updatedAt = rec.activeBreakStart;
+        saveState();
+        renderAll();
+        showToast('Break / Tiffin timer started — enjoy your break!', 'info');
+      } else {
+        // End Break / Tiffin
+        const startMs = new Date(rec.activeBreakStart).getTime();
+        const endIso = new Date().toISOString();
+        const mins = Math.max(1, Math.round((Date.now() - startMs) / 60000));
+        rec.breaks.push({ start: rec.activeBreakStart, end: endIso, mins });
+        rec.activeBreakStart = null;
+        rec.breakMins = computeBreakMins(rec);
+        rec.updatedAt = endIso;
+        saveState();
+        renderAll();
+        showToast(`Break ended (${formatDuration(mins)}) • Total break today: ${formatDuration(rec.breakMins)}`, 'success');
+        if (state.settings.gasUrl) {
+          await postToGas({ action: 'recordPunch', record: { ...rec, ...computeMetrics(rec) } });
+        }
+      }
+    }
+
+    // =========================================================================
+    // DUTY SWITCH PENDING TASKS MODAL (On Duty Motivation / Off Duty Review)
+    // =========================================================================
+    let pendingDutyTarget = null;
+
+    function getTomorrowDateKey() {
+      const d = getIndiaToday();
+      d.setDate(d.getDate() + 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function requestDutySwitch(targetOnDuty) {
+      const todayKey = toDateKey(new Date());
+      const rec = state.attendance[todayKey];
+      const currentlyOn = Boolean(rec && rec.status === 'ON_DUTY');
+      if (targetOnDuty === currentlyOn) {
+        updateSliderVisual(currentlyOn);
+        return;
+      }
+      pendingDutyTarget = targetOnDuty;
+      renderDutySwitchModal();
+      document.getElementById('dutyTasksModal').classList.remove('hidden');
+      // Visually hold slider until user confirms
+      updateSliderVisual(currentlyOn);
+    }
+
+    function renderDutySwitchModal() {
+      const targetOn = pendingDutyTarget;
+      const openTasks = state.tasks.filter(t => !t.completed).sort((a, b) => a.date.localeCompare(b.date));
+      const iconWrap = document.getElementById('dutyModalIconWrap');
+      const titleEl = document.getElementById('dutyModalTitle');
+      const alertEl = document.getElementById('dutyModalAlert');
+      const confirmBtn = document.getElementById('confirmDutySwitchBtn');
+      const listEl = document.getElementById('dutyModalTaskList');
+      const tomorrowKey = getTomorrowDateKey();
+
+      if (targetOn) {
+        // OFF DUTY -> ON DUTY (Motivating + show all pending tasks)
+        iconWrap.className = 'w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0';
+        iconWrap.innerHTML = '<i data-lucide="sun" class="w-5 h-5"></i>';
+        titleEl.textContent = 'Start Shift — Pending Tasks Ahead';
+        alertEl.textContent = openTasks.length
+          ? `Small focused steps create big results! You have ${openTasks.length} pending task${openTasks.length === 1 ? '' : 's'} lined up—tackle them one by one today.`
+          : 'All clear! Zero pending tasks right now. Have a focused, energized shift!';
+        confirmBtn.className = 'px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5';
+        confirmBtn.innerHTML = '<i data-lucide="play" class="w-3.5 h-3.5"></i><span>Confirm &amp; Go On Duty</span>';
+
+        if (!openTasks.length) {
+          listEl.innerHTML = `<div class="p-6 text-center text-xs text-emerald-700 bg-emerald-50 rounded-xl border border-emerald-200 font-medium">No pending tasks — you are starting with a clean slate!</div>`;
+        } else {
+          listEl.innerHTML = openTasks.map(t => `
+            <div class="p-3 rounded-xl bg-white border border-slate-200 flex items-start justify-between gap-2.5">
+              <div class="min-w-0 flex-1">
+                <div class="text-xs font-semibold text-slate-800 break-words">${escapeHtml(t.title)}</div>
+                <div class="flex flex-wrap items-center gap-1.5 mt-1 text-[10px]">
+                  <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-mono">${t.date}</span>
+                  <span class="px-1.5 py-0.5 rounded font-semibold uppercase ${t.priority === 'high' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}">${t.priority}</span>
+                  ${t.tag ? `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">${escapeHtml(t.tag)}</span>` : ''}
+                </div>
+              </div>
+              <button type="button" data-modal-complete="${t.id}" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-semibold shrink-0">
+                ✓ Done
+              </button>
+            </div>
+          `).join('');
+        }
+      } else {
+        // ON DUTY -> OFF DUTY (Alert + Mark Complete or Reschedule each pending task)
+        iconWrap.className = 'w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0';
+        iconWrap.innerHTML = '<i data-lucide="alert-triangle" class="w-5 h-5"></i>';
+        titleEl.textContent = 'End Shift — Review Pending Tasks';
+        alertEl.textContent = openTasks.length
+          ? `Alert: You still have ${openTasks.length} pending task${openTasks.length === 1 ? '' : 's'}! Mark completed tasks as done or reschedule them before going Off Duty.`
+          : 'Great work! Every task is completed. Ready to clock out for today.';
+        confirmBtn.className = 'px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center gap-1.5';
+        confirmBtn.innerHTML = '<i data-lucide="log-out" class="w-3.5 h-3.5"></i><span>Confirm &amp; Go Off Duty</span>';
+
+        if (!openTasks.length) {
+          listEl.innerHTML = `<div class="p-6 text-center text-xs text-emerald-700 bg-emerald-50 rounded-xl border border-emerald-200 font-medium">All tasks completed! You can safely go Off Duty.</div>`;
+        } else {
+          listEl.innerHTML = openTasks.map(t => `
+            <div class="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-xs font-semibold text-slate-900 break-words">${escapeHtml(t.title)}</div>
+                  <div class="flex flex-wrap items-center gap-1.5 mt-1 text-[10px]">
+                    <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-mono">Due: ${t.date}</span>
+                    <span class="px-1.5 py-0.5 rounded font-semibold uppercase ${t.priority === 'high' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}">${t.priority}</span>
+                  </div>
+                </div>
+                <button type="button" data-modal-complete="${t.id}" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold shrink-0">
+                  ✓ Mark Complete
+                </button>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+                <span class="text-[10px] font-semibold text-slate-500">Reschedule:</span>
+                <button type="button" data-modal-resched-tmrw="${t.id}" class="px-2 py-1 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-semibold">
+                  Tomorrow (${tomorrowKey})
+                </button>
+                <input type="date" data-resched-input="${t.id}" value="${tomorrowKey}" class="px-2 py-0.5 text-[10px] rounded-md border border-slate-200" />
+                <button type="button" data-modal-resched-custom="${t.id}" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-900 text-white text-[10px] font-semibold">
+                  Move
+                </button>
+              </div>
+            </div>
+          `).join('');
+        }
+      }
+      if (window.lucide) lucide.createIcons();
     }
 
     // =========================================================================
@@ -1376,7 +1846,15 @@ function jsonResponse(obj) {
           logNotification(eventType, emails, emailSubject);
         }
       } else {
-        // ON DUTY -> OFF DUTY
+        // ON DUTY -> OFF DUTY (auto-close any running Break/Tiffin timer)
+        if (rec.activeBreakStart) {
+          if (!Array.isArray(rec.breaks)) rec.breaks = [];
+          const startMs = new Date(rec.activeBreakStart).getTime();
+          const mins = Math.max(1, Math.round((Date.now() - startMs) / 60000));
+          rec.breaks.push({ start: rec.activeBreakStart, end: nowIso, mins });
+          rec.activeBreakStart = null;
+          rec.breakMins = computeBreakMins(rec);
+        }
         rec.status = 'OFF_DUTY';
         rec.lastOut = nowIso;
         const m = computeMetrics(rec);
@@ -1463,11 +1941,11 @@ function jsonResponse(obj) {
         thumb.classList.remove('dragging');
         if (!moved) {
           // Simple tap/click toggles state
-          toggleDuty(!getIsOn());
+          requestDutySwitch(!getIsOn());
         } else {
           // Commit based on midpoint
           const targetOn = currentTranslate > maxTranslate * 0.5;
-          toggleDuty(targetOn);
+          requestDutySwitch(targetOn);
         }
       }
 
@@ -1477,7 +1955,7 @@ function jsonResponse(obj) {
       track.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          toggleDuty(!getIsOn());
+          requestDutySwitch(!getIsOn());
         }
       });
 
@@ -1537,10 +2015,26 @@ function jsonResponse(obj) {
       const nCount = state.settings.notifyEmails.length;
       document.getElementById('notifyCountHint').textContent = `${nCount} Gmail alert${nCount === 1 ? '' : 's'} active`;
 
-      // Today summary strip
+      // Today summary strip + Break/Tiffin UI
       document.getElementById('todayFirstIn').textContent = todayRec && todayRec.firstIn ? formatTime12(todayRec.firstIn) : '--:--';
       document.getElementById('todayLastOut').textContent = todayRec && todayRec.lastOut ? formatTime12(todayRec.lastOut) : '--:--';
       document.getElementById('todayDuration').textContent = todayRec && todayRec.firstIn ? formatDuration(m.durationMins) : '0 min';
+      const brkCount = (todayRec && Array.isArray(todayRec.breaks)) ? todayRec.breaks.length : 0;
+      const onBreak = Boolean(todayRec && todayRec.activeBreakStart);
+      document.getElementById('todayBreakTime').textContent = formatDuration(m.breakMins);
+      document.getElementById('todayBreakCount').textContent = onBreak ? 'Break running now' : `${brkCount} break${brkCount === 1 ? '' : 's'} logged`;
+
+      const brkBtn = document.getElementById('toggleBreakBtn');
+      const brkBanner = document.getElementById('activeBreakBanner');
+      if (onBreak) {
+        brkBtn.className = 'flex-1 py-2.5 px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all shadow-xs';
+        document.getElementById('breakBtnLabel').textContent = 'End Break (Resume Duty)';
+        brkBanner.classList.remove('hidden');
+      } else {
+        brkBtn.className = 'flex-1 py-2.5 px-3.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold flex items-center justify-center gap-2 transition-all';
+        document.getElementById('breakBtnLabel').textContent = 'Take Break / Tiffin';
+        brkBanner.classList.add('hidden');
+      }
 
       const lateNote = document.getElementById('todayLateNote');
       if (!todayRec || !todayRec.firstIn) {
@@ -1800,15 +2294,21 @@ function jsonResponse(obj) {
               <input type="checkbox" data-toggle-task="${t.id}" ${t.completed ? 'checked' : ''} class="mt-0.5 rounded text-indigo-600 focus:ring-indigo-500" />
               <div class="min-w-0">
                 <div class="text-xs font-medium ${t.completed ? 'line-through text-slate-400' : 'text-slate-800'} break-words">${escapeHtml(t.title)}</div>
-                <div class="flex items-center gap-1.5 mt-1">
+                <div class="flex flex-wrap items-center gap-1.5 mt-1">
                   <span class="text-[10px] px-1.5 py-0.5 rounded font-semibold uppercase ${prioColors[t.priority] || prioColors.medium}">${t.priority}</span>
                   ${t.tag ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-medium">${escapeHtml(t.tag)}</span>` : ''}
+                  ${t.alarmTime ? `<span class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-semibold"><i data-lucide="alarm-clock" class="w-2.5 h-2.5"></i>${formatTime12(t.alarmTime)}</span>` : ''}
                 </div>
               </div>
             </label>
-            <button data-delete-task="${t.id}" class="p-1 text-slate-400 hover:text-rose-600 shrink-0" aria-label="Delete task">
-              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-            </button>
+            <div class="flex items-center gap-0.5 shrink-0">
+              <button type="button" data-edit-alarm="${t.id}" class="p-1 ${t.alarmTime ? 'text-rose-600' : 'text-slate-400 hover:text-rose-600'}" title="Set or edit alarm" aria-label="Set alarm">
+                <i data-lucide="alarm-clock" class="w-3.5 h-3.5"></i>
+              </button>
+              <button data-delete-task="${t.id}" class="p-1 text-slate-400 hover:text-rose-600" aria-label="Delete task">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
           </div>
         `).join('');
       }
@@ -1877,6 +2377,86 @@ function jsonResponse(obj) {
       renderExportTab();
     }
 
+    let lastPdfPayload = null;
+
+    function buildPdfDoc(recs, from, to, includeTasks, includeSummary) {
+      if (!window.jspdf || !window.jspdf.jsPDF) return null;
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+
+      doc.setFillColor(79, 70, 229);
+      doc.rect(0, 0, 595, 76, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(17);
+      doc.setFont('helvetica', 'bold');
+      doc.text(`Attendance Report — ${state.settings.userName}`, 36, 36);
+      doc.setFontSize(9.5);
+      doc.setFont('helvetica', 'normal');
+      doc.text(`Period: ${from} to ${to}  |  Shift: ${state.settings.shiftStart} - ${state.settings.shiftEnd} IST (Grace ${formatDuration(state.settings.graceMins)})`, 36, 56);
+
+      let y = 96;
+      if (includeSummary) {
+        let totalMins = 0, totalBreak = 0, lateDays = 0, otMins = 0;
+        recs.forEach(r => {
+          const rm = computeMetrics(r);
+          totalMins += rm.durationMins;
+          totalBreak += rm.breakMins;
+          if (rm.lateMins > 0) lateDays++;
+          otMins += rm.overtimeMins;
+        });
+        doc.setTextColor(15, 23, 42);
+        doc.setFontSize(9.5);
+        doc.setFont('helvetica', 'bold');
+        doc.text(`Summary: ${recs.length} Days  |  Net Hours: ${formatDuration(totalMins)}  |  Breaks: ${formatDuration(totalBreak)}  |  Late Days: ${lateDays}  |  OT: ${formatDuration(otMins)}`, 36, y);
+        y += 18;
+      }
+
+      const bodyRows = recs.map(r => {
+        const rm = computeMetrics(r);
+        const dayTasks = includeTasks ? state.tasks.filter(t => t.date === r.date).map(t => `${t.completed ? '[x]' : '[ ]'} ${t.title}`).join('; ') : '';
+        const notesCol = [r.note, dayTasks].filter(Boolean).join(' | ') || '—';
+        return [
+          r.date,
+          formatTime12(r.firstIn),
+          formatTime12(r.lastOut),
+          rm.breakMins > 0 ? formatDuration(rm.breakMins) : '—',
+          formatDuration(rm.durationMins),
+          rm.lateMins > 0 ? formatDuration(rm.lateMins) : '—',
+          rm.overtimeMins > 0 ? formatDuration(rm.overtimeMins) : '—',
+          notesCol
+        ];
+      });
+
+      if (typeof doc.autoTable === 'function') {
+        doc.autoTable({
+          startY: y,
+          head: [['Date', 'First In', 'Last Exit', 'Break', 'Net Dur', 'Late', 'OT', includeTasks ? 'Notes & Tasks' : 'Notes']],
+          body: bodyRows,
+          theme: 'grid',
+          headStyles: { fillColor: [30, 41, 59], fontSize: 8 },
+          styles: { fontSize: 7.5, cellPadding: 4 },
+          margin: { left: 36, right: 36 }
+        });
+      }
+      return doc;
+    }
+
+    function triggerPdfFileDownload() {
+      if (!lastPdfPayload) return;
+      const { recs, from, to, includeTasks, includeSummary } = lastPdfPayload;
+      try {
+        const doc = buildPdfDoc(recs, from, to, includeTasks, includeSummary);
+        if (!doc) {
+          showToast('PDF library unavailable offline — use Print / Save PDF button instead.', 'warning');
+          return;
+        }
+        doc.save(`Attendance_${from}_to_${to}.pdf`);
+        showToast('PDF download triggered!', 'success');
+      } catch (err) {
+        showToast('Direct download blocked on this device — tap Print / Save PDF.', 'warning');
+      }
+    }
+
     function exportAttendancePDF() {
       const recs = getExportRangeRecords();
       if (!recs.length) {
@@ -1888,68 +2468,44 @@ function jsonResponse(obj) {
       const includeTasks = document.getElementById('pdfIncludeTasks').checked;
       const includeSummary = document.getElementById('pdfIncludeSummary').checked;
 
-      if (!window.jspdf || !window.jspdf.jsPDF) {
-        showToast('PDF library still loading — please try again in a moment.', 'warning');
-        return;
-      }
+      lastPdfPayload = { recs, from, to, includeTasks, includeSummary };
 
-      const { jsPDF } = window.jspdf;
-      const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-
-      // Header
-      doc.setFillColor(79, 70, 229);
-      doc.rect(0, 0, 595, 76, 'F');
-      doc.setTextColor(255, 255, 255);
-      doc.setFontSize(18);
-      doc.setFont('helvetica', 'bold');
-      doc.text(`Attendance Report — ${state.settings.userName}`, 40, 36);
-      doc.setFontSize(10);
-      doc.setFont('helvetica', 'normal');
-      doc.text(`Period: ${from} to ${to}   |   Shift: ${state.settings.shiftStart} - ${state.settings.shiftEnd} IST (Grace ${formatDuration(state.settings.graceMins)})`, 40, 56);
-
-      let y = 98;
-      if (includeSummary) {
-        let totalMins = 0, lateDays = 0, otMins = 0;
-        recs.forEach(r => {
-          const rm = computeMetrics(r);
-          totalMins += rm.durationMins;
-          if (rm.lateMins > 0) lateDays++;
-          otMins += rm.overtimeMins;
-        });
-        doc.setTextColor(15, 23, 42);
-        doc.setFontSize(10);
-        doc.setFont('helvetica', 'bold');
-        doc.text(`Summary:  ${recs.length} Days Recorded   •   Total Hours: ${formatDuration(totalMins)}   •   Late Days: ${lateDays}   •   Overtime: ${formatDuration(otMins)}`, 40, y);
-        y += 20;
-      }
-
-      const bodyRows = recs.map(r => {
+      // Build clean printable HTML preview (works on PC, Mobile, and Android WebView!)
+      let totalMins = 0, totalBreak = 0, lateDays = 0, otMins = 0;
+      const rowsHtml = recs.map(r => {
         const rm = computeMetrics(r);
-        const dayTasks = includeTasks ? state.tasks.filter(t => t.date === r.date).map(t => `${t.completed ? '[x]' : '[ ]'} ${t.title}`).join('; ') : '';
-        const notesCol = [r.note, dayTasks].filter(Boolean).join(' | ') || '—';
-        return [
-          r.date,
-          formatTime12(r.firstIn),
-          formatTime12(r.lastOut),
-          formatDuration(rm.durationMins),
-          rm.lateMins > 0 ? formatDuration(rm.lateMins) : '—',
-          rm.overtimeMins > 0 ? formatDuration(rm.overtimeMins) : '—',
-          notesCol
-        ];
-      });
+        totalMins += rm.durationMins;
+        totalBreak += rm.breakMins;
+        if (rm.lateMins > 0) lateDays++;
+        otMins += rm.overtimeMins;
+        const dayTasks = includeTasks ? state.tasks.filter(t => t.date === r.date).map(t => `${t.completed ? '☑' : '☐'} ${escapeHtml(t.title)}`).join('<br>') : '';
+        const notesHtml = [escapeHtml(r.note), dayTasks].filter(Boolean).join('<br>') || '—';
+        return `<tr class="border-b border-slate-200"><td class="py-2 px-2 font-mono whitespace-nowrap">${r.date}</td><td class="py-2 px-2 whitespace-nowrap">${formatTime12(r.firstIn)}</td><td class="py-2 px-2 whitespace-nowrap">${formatTime12(r.lastOut)}</td><td class="py-2 px-2 whitespace-nowrap">${rm.breakMins > 0 ? formatDuration(rm.breakMins) : '—'}</td><td class="py-2 px-2 font-semibold whitespace-nowrap">${formatDuration(rm.durationMins)}</td><td class="py-2 px-2 whitespace-nowrap">${rm.lateMins > 0 ? formatDuration(rm.lateMins) : '—'}</td><td class="py-2 px-2 whitespace-nowrap">${rm.overtimeMins > 0 ? formatDuration(rm.overtimeMins) : '—'}</td><td class="py-2 px-2">${notesHtml}</td></tr>`;
+      }).join('');
 
-      doc.autoTable({
-        startY: y,
-        head: [['Date', 'First In', 'Last Exit', 'Duration', 'Late', 'Overtime', includeTasks ? 'Notes & Tasks' : 'Notes']],
-        body: bodyRows,
-        theme: 'grid',
-        headStyles: { fillColor: [30, 41, 59], fontSize: 8.5 },
-        styles: { fontSize: 8, cellPadding: 5 },
-        margin: { left: 40, right: 40 }
-      });
+      const reportHtml = `
+        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div class="bg-indigo-600 text-white p-4">
+            <div class="text-base font-bold">Attendance Report — ${escapeHtml(state.settings.userName)}</div>
+            <div class="text-[11px] text-indigo-100 mt-0.5">Period: ${from} to ${to} • Shift: ${state.settings.shiftStart}–${state.settings.shiftEnd} IST</div>
+          </div>
+          ${includeSummary ? `<div class="p-3 bg-slate-50 border-b border-slate-200 flex flex-wrap gap-4 text-[11px] font-semibold text-slate-700"><span>Days: ${recs.length}</span><span>Net Hours: ${formatDuration(totalMins)}</span><span>Breaks: ${formatDuration(totalBreak)}</span><span>Late Days: ${lateDays}</span><span>Overtime: ${formatDuration(otMins)}</span></div>` : ''}
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-[11px]">
+              <thead><tr class="bg-slate-100 border-b border-slate-200 text-slate-600"><th class="py-2 px-2">Date</th><th class="py-2 px-2">In</th><th class="py-2 px-2">Exit</th><th class="py-2 px-2">Break</th><th class="py-2 px-2">Net Dur</th><th class="py-2 px-2">Late</th><th class="py-2 px-2">OT</th><th class="py-2 px-2">Notes / Tasks</th></tr></thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        </div>`;
 
-      doc.save(`Attendance_${from}_to_${to}.pdf`);
-      showToast('PDF report downloaded!', 'success');
+      document.getElementById('pdfModalSubtitle').textContent = `${from} to ${to} • ${recs.length} day(s)`;
+      document.getElementById('pdfPreviewBody').innerHTML = reportHtml;
+      document.getElementById('printReportRoot').innerHTML = reportHtml;
+      document.getElementById('pdfExportModal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+
+      // Also attempt automatic PDF file download
+      triggerPdfFileDownload();
     }
 
     // =========================================================================
@@ -2085,7 +2641,15 @@ function jsonResponse(obj) {
         if (todayRec && todayRec.status === 'ON_DUTY') {
           const m = computeMetrics(todayRec);
           document.getElementById('todayDuration').textContent = formatDuration(m.durationMins);
+          document.getElementById('todayBreakTime').textContent = formatDuration(m.breakMins);
+          if (todayRec.activeBreakStart) {
+            const diffSec = Math.max(0, Math.floor((Date.now() - new Date(todayRec.activeBreakStart).getTime()) / 1000));
+            const mm = String(Math.floor(diffSec / 60)).padStart(2, '0');
+            const ss = String(diffSec % 60).padStart(2, '0');
+            document.getElementById('liveBreakTimer').textContent = `${mm}:${ss}`;
+          }
         }
+        checkDueTaskAlarms();
       }
       tick();
       clockTimer = setInterval(tick, 1000);
@@ -2113,6 +2677,147 @@ function jsonResponse(obj) {
     // EVENT LISTENERS
     // =========================================================================
     function bindEvents() {
+      // Quote Modal controls
+      document.getElementById('openQuoteBtn').addEventListener('click', () => showQuoteModal(currentQuoteIdx, false));
+      document.getElementById('nextQuoteBtn').addEventListener('click', () => showQuoteModal((currentQuoteIdx + 1) % PSYCHOLOGY_QUOTES.length, true));
+
+      // Set / Edit Alarm Modal controls
+      function closeSetAlarmModal() { document.getElementById('setAlarmModal').classList.add('hidden'); }
+      document.getElementById('closeSetAlarmBtn').addEventListener('click', closeSetAlarmModal);
+      document.getElementById('cancelSetAlarmBtn').addEventListener('click', closeSetAlarmModal);
+      document.getElementById('setAlarmForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('setAlarmTaskId').value;
+        const alarmTime = document.getElementById('setAlarmTimeInput').value;
+        const t = state.tasks.find(x => x.id === id);
+        if (t && alarmTime) {
+          t.alarmTime = alarmTime;
+          t.alarmDismissed = false;
+          t.updatedAt = new Date().toISOString();
+          if ('Notification' in window && Notification.permission === 'default') {
+            try { Notification.requestPermission(); } catch (err) {}
+          }
+          saveState(); renderAll(); closeSetAlarmModal();
+          showToast(`Alarm set for ${formatTime12(alarmTime)} IST`, 'success');
+          if (state.settings.gasUrl) await postToGas({ action: 'saveTasks', tasks: state.tasks });
+        }
+      });
+      document.getElementById('clearAlarmBtn').addEventListener('click', async () => {
+        const id = document.getElementById('setAlarmTaskId').value;
+        const t = state.tasks.find(x => x.id === id);
+        if (t) {
+          t.alarmTime = '';
+          t.alarmDismissed = false;
+          saveState(); renderAll(); closeSetAlarmModal();
+          showToast('Task alarm removed', 'info');
+          if (state.settings.gasUrl) await postToGas({ action: 'saveTasks', tasks: state.tasks });
+        }
+      });
+
+      // Ringing Alarm Modal actions
+      document.getElementById('alarmDismissBtn').addEventListener('click', () => {
+        const t = state.tasks.find(x => x.id === activeRingingTaskId);
+        if (t) { t.alarmDismissed = true; saveState(); }
+        stopRingingAlarm();
+      });
+      document.getElementById('alarmSnoozeBtn').addEventListener('click', () => {
+        const t = state.tasks.find(x => x.id === activeRingingTaskId);
+        if (t) {
+          const snoozeDt = new Date(Date.now() + 10 * 60000);
+          t.alarmTime = isoToHHMM(snoozeDt.toISOString());
+          t.alarmDismissed = false;
+          saveState(); renderAll();
+          showToast(`Alarm snoozed until ${formatTime12(t.alarmTime)} IST`, 'info');
+        }
+        stopRingingAlarm();
+      });
+      document.getElementById('alarmMarkDoneBtn').addEventListener('click', async () => {
+        const t = state.tasks.find(x => x.id === activeRingingTaskId);
+        if (t) {
+          t.completed = true;
+          t.alarmDismissed = true;
+          t.updatedAt = new Date().toISOString();
+          saveState(); renderAll();
+          showToast(`Completed "${t.title}"!`, 'success');
+          if (state.settings.gasUrl) await postToGas({ action: 'saveTasks', tasks: state.tasks });
+        }
+        stopRingingAlarm();
+      });
+      document.getElementById('dismissQuoteBtn').addEventListener('click', () => document.getElementById('quoteModal').classList.add('hidden'));
+      document.getElementById('closeQuoteXBtn').addEventListener('click', () => document.getElementById('quoteModal').classList.add('hidden'));
+
+      // Break / Tiffin Timer button
+      document.getElementById('toggleBreakBtn').addEventListener('click', toggleBreakTimer);
+
+      // Duty Switch Modal controls
+      function closeDutyModal() {
+        document.getElementById('dutyTasksModal').classList.add('hidden');
+        pendingDutyTarget = null;
+      }
+      document.getElementById('closeDutyModalBtn').addEventListener('click', closeDutyModal);
+      document.getElementById('cancelDutySwitchBtn').addEventListener('click', closeDutyModal);
+      document.getElementById('confirmDutySwitchBtn').addEventListener('click', async () => {
+        const target = pendingDutyTarget;
+        closeDutyModal();
+        if (target !== null) await toggleDuty(target);
+      });
+
+      // Delegated Complete & Reschedule inside Duty Switch Modal
+      document.getElementById('dutyModalTaskList').addEventListener('click', async (e) => {
+        const compBtn = e.target.closest('[data-modal-complete]');
+        if (compBtn) {
+          const t = state.tasks.find(x => x.id === compBtn.dataset.modalComplete);
+          if (t) {
+            t.completed = true;
+            t.updatedAt = new Date().toISOString();
+            saveState();
+            renderAll();
+            renderDutySwitchModal();
+            showToast(`Marked "${t.title}" completed!`, 'success');
+            if (state.settings.gasUrl) await postToGas({ action: 'saveTasks', tasks: state.tasks });
+          }
+          return;
+        }
+        const tmrwBtn = e.target.closest('[data-modal-resched-tmrw]');
+        if (tmrwBtn) {
+          const t = state.tasks.find(x => x.id === tmrwBtn.dataset.modalReschedTmrw);
+          if (t) {
+            t.date = getTomorrowDateKey();
+            t.updatedAt = new Date().toISOString();
+            saveState();
+            renderAll();
+            renderDutySwitchModal();
+            showToast(`Rescheduled to ${t.date}`, 'info');
+            if (state.settings.gasUrl) await postToGas({ action: 'saveTasks', tasks: state.tasks });
+          }
+          return;
+        }
+        const custBtn = e.target.closest('[data-modal-resched-custom]');
+        if (custBtn) {
+          const id = custBtn.dataset.modalReschedCustom;
+          const inp = document.querySelector(`[data-resched-input="${id}"]`);
+          const newDate = inp ? inp.value : '';
+          const t = state.tasks.find(x => x.id === id);
+          if (t && newDate) {
+            t.date = newDate;
+            t.updatedAt = new Date().toISOString();
+            saveState();
+            renderAll();
+            renderDutySwitchModal();
+            showToast(`Task rescheduled to ${newDate}`, 'info');
+            if (state.settings.gasUrl) await postToGas({ action: 'saveTasks', tasks: state.tasks });
+          }
+        }
+      });
+
+      // PDF Export Modal controls
+      document.getElementById('closePdfModalBtn').addEventListener('click', () => document.getElementById('pdfExportModal').classList.add('hidden'));
+      document.getElementById('pdfRetryDownloadBtn').addEventListener('click', triggerPdfFileDownload);
+      document.getElementById('pdfPrintBtn').addEventListener('click', () => {
+        document.getElementById('pdfExportModal').classList.add('hidden');
+        setTimeout(() => window.print(), 120);
+      });
+
       // Navigation buttons
       document.querySelectorAll('.nav-btn, .mob-nav-btn').forEach(btn => {
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -2146,6 +2851,18 @@ function jsonResponse(obj) {
         if (calBtn) {
           selectedDateKey = calBtn.dataset.calDate;
           renderCalendar();
+          return;
+        }
+        const editAlarmBtn = e.target.closest('[data-edit-alarm]');
+        if (editAlarmBtn) {
+          const t = state.tasks.find(x => x.id === editAlarmBtn.dataset.editAlarm);
+          if (t) {
+            document.getElementById('setAlarmTaskId').value = t.id;
+            document.getElementById('setAlarmTaskLabel').textContent = t.title;
+            document.getElementById('setAlarmTimeInput').value = t.alarmTime || isoToHHMM(new Date(Date.now() + 15 * 60000).toISOString()) || '10:00';
+            document.getElementById('setAlarmModal').classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+          }
           return;
         }
         const delTaskBtn = e.target.closest('[data-delete-task]');
@@ -2227,20 +2944,28 @@ function jsonResponse(obj) {
         if (!title) return;
         const priority = document.getElementById('taskPriorityInput').value;
         const tag = document.getElementById('taskTagInput').value.trim();
+        const alarmTime = document.getElementById('taskAlarmInput').value || '';
         const newTask = {
           id: 't_' + Date.now(),
           date: selectedDateKey,
           title,
           priority,
           tag,
-          completed: false
+          alarmTime,
+          alarmDismissed: false,
+          completed: false,
+          updatedAt: new Date().toISOString()
         };
         state.tasks.push(newTask);
         document.getElementById('taskTitleInput').value = '';
         document.getElementById('taskTagInput').value = '';
+        document.getElementById('taskAlarmInput').value = '';
+        if (alarmTime && 'Notification' in window && Notification.permission === 'default') {
+          try { Notification.requestPermission(); } catch (e) {}
+        }
         saveState();
         renderAll();
-        showToast(`Task assigned for ${selectedDateKey}`, 'success');
+        showToast(alarmTime ? `Task assigned with alarm at ${formatTime12(alarmTime)} IST` : `Task assigned for ${selectedDateKey}`, 'success');
 
         const emails = state.settings.notifyEmails.map(x => x.email);
         let subj = '', body = '';
@@ -2466,6 +3191,14 @@ function jsonResponse(obj) {
       setExportPreset('30');
       switchTab('dashboard');
       startLiveClock();
+      // Show a rotating life & human psychology quote on open (starts with Carl Rogers)
+      let nextIdx = 0;
+      try {
+        const savedIdx = Number(localStorage.getItem('dutypulse_quote_idx'));
+        if (!isNaN(savedIdx)) nextIdx = savedIdx % PSYCHOLOGY_QUOTES.length;
+        localStorage.setItem('dutypulse_quote_idx', String((nextIdx + 1) % PSYCHOLOGY_QUOTES.length));
+      } catch (e) {}
+      showQuoteModal(nextIdx, nextIdx > 0);
       if ((state.settings.gasUrl || '').trim()) {
         syncWithGoogleSheets(true);
       }
@@ -2476,13 +3209,6 @@ function jsonResponse(obj) {
         syncWithGoogleSheets(true);
       }
     });
-  </script>
-  <script>
-    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
-      });
-    }
   </script>
 </body>
 </html>
