@@ -1148,6 +1148,7 @@ function jsonResponse(obj) {
     // STATE & STORAGE
     // =========================================================================
     const STORAGE_KEY = 'dutypulse_v1_state';
+    const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbx5-xVYKckjnpUxKTyHjuKMOkPmvRZQTvUAHUH8q4ybFU5EpPJWXVodrU_KVzxWB8Gf/exec';
     const INDIA_TZ = 'Asia/Kolkata';
     const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -1268,15 +1269,14 @@ function jsonResponse(obj) {
       return {
         settings: {
           userName: 'My Attendance',
-          weekOffDays: [0], // Sunday default
-          shiftStart: '09:00',
-          shiftEnd: '17:00',
-          graceMins: 15,
+          weekOffDays: [3],
+          shiftStart: '10:00',
+          shiftEnd: '08:30',
+          graceMins: 10,
           overtimeThresholdMins: 15,
-          gasUrl: '',
-          notifyEmails: [
-            { email: 'supervisor@gmail.com', role: 'Supervisor' }
-          ],
+          gasUrl: DEFAULT_GAS_URL,
+          updatedAt: '',
+          notifyEmails: [],
           triggers: {
             onDuty: true,
             offDuty: true,
@@ -1284,8 +1284,8 @@ function jsonResponse(obj) {
             task: false
           }
         },
-        attendance,
-        tasks,
+        attendance: {},
+        tasks: [],
         notifLogs: [
           { time: new Date().toISOString(), event: 'SYSTEM', recipients: 'Local Mode', details: 'Ready — connect Google Apps Script URL in Settings for live Gmail & Sheets sync.' }
         ],
@@ -1298,7 +1298,12 @@ function jsonResponse(obj) {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && parsed.settings && parsed.attendance) return parsed;
+          if (parsed && parsed.settings && parsed.attendance) {
+            if (!parsed.settings.gasUrl && !parsed.settings.manualLocalMode) {
+              parsed.settings.gasUrl = DEFAULT_GAS_URL;
+            }
+            return parsed;
+          }
         }
       } catch (e) {}
       return buildSeedState();
@@ -1465,6 +1470,20 @@ function jsonResponse(obj) {
         const getRes = await fetch(pullUrl.toString(), { redirect: 'follow' });
         const remote = await getRes.json();
         if (remote && remote.ok) {
+          // 1) Sync settings (timetable, weekOffDays, grace, overtime, notifyEmails, triggers) by newest updatedAt
+          if (remote.settings) {
+            const locSetTs = state.settings.updatedAt ? new Date(state.settings.updatedAt).getTime() : 0;
+            const remSetTs = remote.settings.updatedAt ? new Date(remote.settings.updatedAt).getTime() : 0;
+            if (!locSetTs || remSetTs >= locSetTs) {
+              state.settings = {
+                ...state.settings,
+                ...remote.settings,
+                gasUrl: url,
+                manualLocalMode: false
+              };
+            }
+          }
+          // 2) Sync attendance (First-In / Last-Out + Breaks + Status/Note by newest updatedAt)
           if (remote.attendance) {
             Object.keys(remote.attendance).forEach(k => {
               const rem = remote.attendance[k];
@@ -1472,22 +1491,38 @@ function jsonResponse(obj) {
                 state.attendance[k] = rem;
               } else {
                 const loc = state.attendance[k];
-                // Keep earliest firstIn and latest lastOut
-                if (rem.firstIn && (!loc.firstIn || rem.firstIn < loc.firstIn)) loc.firstIn = rem.firstIn;
-                if (rem.lastOut && (!loc.lastOut || rem.lastOut > loc.lastOut)) loc.lastOut = rem.lastOut;
-                // Merge status & note by newest updatedAt timestamp
+                if (rem.firstIn && (!loc.firstIn || new Date(rem.firstIn).getTime() < new Date(loc.firstIn).getTime())) loc.firstIn = rem.firstIn;
+                if (rem.lastOut && (!loc.lastOut || new Date(rem.lastOut).getTime() > new Date(loc.lastOut).getTime())) loc.lastOut = rem.lastOut;
                 const locTs = loc.updatedAt ? new Date(loc.updatedAt).getTime() : 0;
                 const remTs = rem.updatedAt ? new Date(rem.updatedAt).getTime() : 0;
-                if (remTs > locTs) {
+                if (remTs >= locTs) {
                   loc.status = rem.status || loc.status;
                   if (rem.note !== undefined) loc.note = rem.note;
-                  loc.updatedAt = rem.updatedAt;
+                  if (rem.breakMins !== undefined) loc.breakMins = Number(rem.breakMins) || 0;
+                  if (Array.isArray(rem.breaks)) loc.breaks = rem.breaks;
+                  if (rem.activeBreakStart !== undefined) loc.activeBreakStart = rem.activeBreakStart || null;
+                  loc.updatedAt = rem.updatedAt || loc.updatedAt;
                 }
               }
             });
           }
+          // 3) Sync tasks by newest updatedAt per task ID
           if (Array.isArray(remote.tasks)) {
-            state.tasks = remote.tasks;
+            const mergedMap = new Map();
+            remote.tasks.forEach(rt => { if (rt && rt.id) mergedMap.set(String(rt.id), rt); });
+            state.tasks.forEach(lt => {
+              if (!lt || !lt.id) return;
+              const id = String(lt.id);
+              const rt = mergedMap.get(id);
+              if (!rt) {
+                mergedMap.set(id, lt);
+              } else {
+                const locTs = lt.updatedAt ? new Date(lt.updatedAt).getTime() : 0;
+                const remTs = rt.updatedAt ? new Date(rt.updatedAt).getTime() : 0;
+                if (locTs > remTs) mergedMap.set(id, lt);
+              }
+            });
+            state.tasks = Array.from(mergedMap.values());
           }
         }
         // Build enriched attendance map with computed duration/late/OT before pushing
@@ -1503,6 +1538,11 @@ function jsonResponse(obj) {
           settings: state.settings
         });
         syncPending = !pushRes.ok;
+        if (pushRes.ok) {
+          if (pushRes.attendance) state.attendance = pushRes.attendance;
+          if (Array.isArray(pushRes.tasks)) state.tasks = pushRes.tasks;
+          if (pushRes.settings) state.settings = { ...state.settings, ...pushRes.settings, gasUrl: url, manualLocalMode: false };
+        }
         saveState();
         renderAll();
         if (pushRes.ok) {
@@ -2708,6 +2748,7 @@ function jsonResponse(obj) {
         if (t) {
           t.alarmTime = '';
           t.alarmDismissed = false;
+          t.updatedAt = new Date().toISOString();
           saveState(); renderAll(); closeSetAlarmModal();
           showToast('Task alarm removed', 'info');
           if (state.settings.gasUrl) await postToGas({ action: 'saveTasks', tasks: state.tasks });
@@ -2884,13 +2925,17 @@ function jsonResponse(obj) {
           } else {
             state.settings.weekOffDays = [...list, dayIdx].sort();
           }
-          renderSettings();
+          state.settings.updatedAt = new Date().toISOString();
+          saveState();
+          renderAll();
+          if (state.settings.gasUrl) postToGas({ action: 'saveSettings', settings: state.settings });
           return;
         }
         const remEmail = e.target.closest('[data-remove-email]');
         if (remEmail) {
           const idx = Number(remEmail.dataset.removeEmail);
           const removed = state.settings.notifyEmails.splice(idx, 1);
+          state.settings.updatedAt = new Date().toISOString();
           saveState();
           renderAll();
           showToast(`Removed ${removed[0]?.email || 'recipient'}`, 'info');
@@ -2905,6 +2950,7 @@ function jsonResponse(obj) {
           const t = state.tasks.find(x => x.id === id);
           if (t) {
             t.completed = e.target.checked;
+            t.updatedAt = new Date().toISOString();
             saveState();
             renderAll();
             if (state.settings.gasUrl) postToGas({ action: 'saveTasks', tasks: state.tasks });
@@ -3095,6 +3141,7 @@ function jsonResponse(obj) {
         state.settings.shiftEnd = document.getElementById('shiftEndInput').value;
         state.settings.graceMins = Number(document.getElementById('graceMinsInput').value) || 0;
         state.settings.overtimeThresholdMins = Number(document.getElementById('overtimeThresholdInput').value) || 0;
+        state.settings.updatedAt = new Date().toISOString();
         saveState();
         renderAll();
         showToast('Duty timetable & week-off saved — all records recalculated!', 'success');
@@ -3112,6 +3159,7 @@ function jsonResponse(obj) {
           return;
         }
         state.settings.notifyEmails.push({ email, role });
+        state.settings.updatedAt = new Date().toISOString();
         document.getElementById('notifyEmailInput').value = '';
         document.getElementById('notifyRoleInput').value = '';
         saveState();
@@ -3129,6 +3177,7 @@ function jsonResponse(obj) {
             late: document.getElementById('trigLate').checked,
             task: document.getElementById('trigTask').checked
           };
+          state.settings.updatedAt = new Date().toISOString();
           saveState();
           if (state.settings.gasUrl) await postToGas({ action: 'saveSettings', settings: state.settings });
         });
@@ -3149,6 +3198,7 @@ function jsonResponse(obj) {
           return;
         }
         state.settings.gasUrl = url;
+        state.settings.manualLocalMode = false;
         saveState();
         renderSettings();
         await syncWithGoogleSheets();
@@ -3156,6 +3206,7 @@ function jsonResponse(obj) {
 
       document.getElementById('disconnectGasBtn').addEventListener('click', () => {
         state.settings.gasUrl = '';
+        state.settings.manualLocalMode = true;
         saveState();
         renderSettings();
         showToast('Switched to Local Mode', 'info');
@@ -3209,6 +3260,12 @@ function jsonResponse(obj) {
         syncWithGoogleSheets(true);
       }
     });
+
+    setInterval(() => {
+      if (document.visibilityState === 'visible' && (state.settings.gasUrl || '').trim()) {
+        syncWithGoogleSheets(true);
+      }
+    }, 45000);
   </script>
 </body>
 </html>
